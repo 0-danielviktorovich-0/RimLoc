@@ -59,6 +59,7 @@ from AppKit import NSWorkspace
 
 from . import driver as drv
 from . import pickers as pk
+from . import wdio_client
 
 HOME = Path.home()
 _FIXTURE_HOME = HOME / 'Documents' / 'rimloc-t7-fixture'
@@ -564,60 +565,133 @@ class Lane:
                         raise RuntimeError(
                             'wizard modal did not reopen (bootstrap retry)')
         else:
-            # Degraded environment after 3 attempts: the gated screens
-            # cannot be unlocked over AX. Close the modal honestly and let
-            # the lane cover the ungated controls in degraded mode.
-            info['degraded'] = True
-            info['degraded_reason'] = 'no healthy panel in 3 attempts'
-            return info
-        if not pk.panel_gone(self.pid):
-            raise RuntimeError('panel survived the bootstrap confirm')
-        got = self.read_input(dict(inp=WIZARD_PATH_INP), timeout=10)
-        advanced_back = False
-        if got is None:
-            # A successful pick advances the wizard (setStep(1)) and
-            # unmounts the step-0 path input (review #176): go «Назад» to
-            # read and validate it, then forward again before creating.
-            back = self.nav_named(WIZARD_BACK, timeout=8)
-            if 'pressed' not in back:
-                raise RuntimeError(
-                    'bootstrap: path input unmounted and «Назад» '
-                    'unavailable after the confirm')
-            got = self.read_input(dict(inp=WIZARD_PATH_INP), timeout=8)
-            self.nav_named(WIZARD_NEXT, timeout=10)
-            advanced_back = True
-        info['wizard_readback'] = got
-        if got is None or not got.rstrip('/').endswith('pack-a'):
-            raise RuntimeError(
-                f'bootstrap pick readback {got!r} does not end with pack-a')
-        # The wizard is multi-step (1/3 mod folder → … → «Создать проект»):
-        # advance with «Далее» until the create button appears (review
-        # #176 — the step count is not fixed 1 press).
-        deadline = time.time() + 150
-        created = False
-        next_presses = 0
-        if not advanced_back:
-            self.nav_named(WIZARD_NEXT, timeout=15)
-        while time.time() < deadline:
-            if self.press_hits(WIZARD_CREATE):
-                self.nav_named(WIZARD_CREATE, timeout=10)
-                created = True
-                break
-            if next_presses < 6 and self.press_hits(WIZARD_NEXT):
-                self.nav_named(WIZARD_NEXT, timeout=10)
-                next_presses += 1
-            time.sleep(2)
-        if not created:
-            raise RuntimeError(
-                'wizard never reached «Создать проект» '
-                f'({next_presses} «Далее» presses in 150s)')
-        deadline = time.time() + 120
-        while time.time() < deadline:
-            if self.read_input(dict(inp=WIZARD_PATH_INP), timeout=3) is None:
-                break
-            time.sleep(1.0)
+            # All 3 panel confirms failed. In the dedicated session the
+            # panel cannot be confirmed at all (no key window for
+            # synthetic keys; browser rows AX-invisible — probes 27-31),
+            # so the embedded WDIO channel types the path into the
+            # wizard and advances without any panel interaction
+            # (probe-26 mechanics).
+            fb: dict = {}
+            if self.session_mode:
+                try:
+                    if not wdio_client.wait_server(20):
+                        raise RuntimeError('wdio server not ready')
+                    # The embedded plugin only logs a bind failure when
+                    # the port is occupied — a foreign automation build
+                    # answering on 4445 must never receive our DOM
+                    # mutations (review #184): the listener's owning pid
+                    # must be the pid we spawned.
+                    out = subprocess.run(
+                        ['lsof', '-nP', f'-iTCP:{wdio_client.PORT}',
+                         '-sTCP:LISTEN', '-Fp'],
+                        capture_output=True, text=True, timeout=15)
+                    pids = [l[1:] for l in out.stdout.splitlines()
+                            if l.startswith('p')]
+                    if str(self.pid) not in pids:
+                        raise RuntimeError(
+                            f'wdio port {wdio_client.PORT} is not owned '
+                            f'by pid {self.pid} (owners: {pids or "none"})')
+                    s = wdio_client.Session()
+                    try:
+                        self.nav_named(WIZARD_OPEN, timeout=15)
+                        if self.read_input(dict(inp=WIZARD_PATH_INP),
+                                           timeout=10) is None:
+                            raise RuntimeError(
+                                'wizard modal did not reopen '
+                                '(wdio fallback)')
+                        fb['input_value'] = s.set_path_and_confirm(
+                            'wizard.path-input', str(FIXTURE / 'pack-a'))
+                        # The path input unmounts at step 1 already —
+                        # the modal-closed signal is the OVERLAY being
+                        # gone (create at step 2 closes the whole
+                        # overlay), not the input.
+                        deadline = time.time() + 150
+                        while time.time() < deadline:
+                            if s.find('[data-testid="wizard.overlay"]',
+                                      timeout=2) is None:
+                                fb['modal_closed'] = True
+                                break
+                            btn = s.find('[data-testid="wizard.next"]',
+                                         timeout=4)
+                            if btn:
+                                s.click(btn)
+                            time.sleep(2.0)
+                        else:
+                            raise RuntimeError(
+                                'wizard never closed after the wdio '
+                                'create')
+                    finally:
+                        s.close()
+                except Exception as e:  # noqa: BLE001
+                    fb['error'] = f'{type(e).__name__}: {e}'
+            info['wdio_fallback'] = fb
+            if not fb.get('modal_closed'):
+                # Degraded environment: the gated screens cannot be
+                # unlocked. Let the lane cover the ungated controls in
+                # degraded mode.
+                info['degraded'] = True
+                info['degraded_reason'] = (
+                    'no healthy panel in 3 attempts; the wdio fallback '
+                    'did not create the project')
+                return info
+        wdio_created = bool(info.get('wdio_fallback', {}).get('modal_closed'))
+        if wdio_created:
+            # The wizard is closed and the project was created over the
+            # DOM channel; the unlock check below verifies the result.
+            info['bootstrap_mode'] = 'wdio-session'
         else:
-            raise RuntimeError('wizard modal never closed after create')
+            if not pk.panel_gone(self.pid):
+                raise RuntimeError('panel survived the bootstrap confirm')
+            got = self.read_input(dict(inp=WIZARD_PATH_INP), timeout=10)
+            advanced_back = False
+            if got is None:
+                # A successful pick advances the wizard (setStep(1)) and
+                # unmounts the step-0 path input (review #176): go
+                # «Назад» to read and validate it, then forward again
+                # before creating.
+                back = self.nav_named(WIZARD_BACK, timeout=8)
+                if 'pressed' not in back:
+                    raise RuntimeError(
+                        'bootstrap: path input unmounted and «Назад» '
+                        'unavailable after the confirm')
+                got = self.read_input(dict(inp=WIZARD_PATH_INP), timeout=8)
+                self.nav_named(WIZARD_NEXT, timeout=10)
+                advanced_back = True
+            info['wizard_readback'] = got
+            if got is None or not got.rstrip('/').endswith('pack-a'):
+                raise RuntimeError(
+                    f'bootstrap pick readback {got!r} does not end '
+                    'with pack-a')
+            # The wizard is multi-step (1/3 mod folder → … →
+            # «Создать проект»): advance with «Далее» until the create
+            # button appears (review #176 — the step count is not fixed
+            # 1 press).
+            deadline = time.time() + 150
+            created = False
+            next_presses = 0
+            if not advanced_back:
+                self.nav_named(WIZARD_NEXT, timeout=15)
+            while time.time() < deadline:
+                if self.press_hits(WIZARD_CREATE):
+                    self.nav_named(WIZARD_CREATE, timeout=10)
+                    created = True
+                    break
+                if next_presses < 6 and self.press_hits(WIZARD_NEXT):
+                    self.nav_named(WIZARD_NEXT, timeout=10)
+                    next_presses += 1
+                time.sleep(2)
+            if not created:
+                raise RuntimeError(
+                    'wizard never reached «Создать проект» '
+                    f'({next_presses} «Далее» presses in 150s)')
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                if self.read_input(dict(inp=WIZARD_PATH_INP),
+                                   timeout=3) is None:
+                    break
+                time.sleep(1.0)
+            else:
+                raise RuntimeError('wizard modal never closed after create')
         # the project is open ⇒ gated screens expose their pickers
         self.nav_named(NAV['existing'], timeout=30)
         if not self.arrive_screen(CONTROLS[0], timeout=60):
