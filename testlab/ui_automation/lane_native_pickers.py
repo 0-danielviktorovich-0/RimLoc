@@ -576,6 +576,21 @@ class Lane:
                 try:
                     if not wdio_client.wait_server(20):
                         raise RuntimeError('wdio server not ready')
+                    # The embedded plugin only logs a bind failure when
+                    # the port is occupied — a foreign automation build
+                    # answering on 4445 must never receive our DOM
+                    # mutations (review #184): the listener's owning pid
+                    # must be the pid we spawned.
+                    out = subprocess.run(
+                        ['lsof', '-nP', f'-iTCP:{wdio_client.PORT}',
+                         '-sTCP:LISTEN', '-Fp'],
+                        capture_output=True, text=True, timeout=15)
+                    pids = [l[1:] for l in out.stdout.splitlines()
+                            if l.startswith('p')]
+                    if str(self.pid) not in pids:
+                        raise RuntimeError(
+                            f'wdio port {wdio_client.PORT} is not owned '
+                            f'by pid {self.pid} (owners: {pids or "none"})')
                     s = wdio_client.Session()
                     try:
                         self.nav_named(WIZARD_OPEN, timeout=15)

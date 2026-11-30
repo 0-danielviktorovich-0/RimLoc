@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 
 BASE = 'http://127.0.0.1:4445'
+PORT = 4445
 EID = 'element-6066-11e4-a52e-4f735466cecf'
 
 
