@@ -61,7 +61,12 @@ from . import driver as drv
 from . import pickers as pk
 
 HOME = Path.home()
-FIXTURE = HOME / 'Documents' / 'rimloc-t7-fixture'
+_FIXTURE_HOME = HOME / 'Documents' / 'rimloc-t7-fixture'
+_FIXTURE_SHARED = Path('/Users/Shared/rimloc-t7-fixture')
+# The owner-session fixture lives in ~/Documents; an automation-session
+# run (dedicated user, separate login session) cannot read the owner's
+# Documents (user/TCC boundary) — fall back to the shared copy there.
+FIXTURE = _FIXTURE_HOME if _FIXTURE_HOME.exists() else _FIXTURE_SHARED
 DEFAULT_BIN = ('target/release/bundle/macos/RimLoc GUI.app'
                '/Contents/MacOS/rimloc-gui')
 
