@@ -145,3 +145,16 @@ the panel confirm itself)?
 Probe scripts: `target/logs/probe-panel25.py`, `probe-panel26.py` (evidence
 logs alongside). WDIO channel precedent: `docs/development/testing/WDIO_EMBEDDED_SPIKE.md`
 (embedded server, zero-activation forks, 55-min soak PASS).
+
+## T8 session run (Dec-01): the dedicated `rimloc-auto` login session
+
+The lane ran inside the backgrounded login session (UID 503) via the sudo
+wrapper, `RIMLOC_LANE_SESSION=1`. Question: how far can full automation go
+with the owner session completely untouched?
+
+| ID | Finding | Verdict | Detail |
+|---|---|---|---|
+| PK-10 | AX reads/actions pass through into the background session, but there is no key window | **PLATFORM LIMITATION** | AX navigation, presses and reads work in-session (panels located at every target); but `AXFocusedApplication` = None — synthetic keystrokes (Escape, Cmd+Shift+G) are unrouted, and window raising gives `AXMain` without `AXFocused` |
+| PK-11 | The headless session cannot confirm a native panel at all | **PLATFORM LIMITATION** | Open stays disabled (no browser selection — PK-01), sidebar rows are icon-only in AX and reject AXPress (err −25206), Escape dead (PK-10); probes 27–31 exhausted keyboard/sidebar/menu routes. Panel confirm remains the honest degraded residue |
+| PK-12 | WDIO-session bootstrap unlocks the project gate fully | **VERIFIED (lane run 20261201-040216)** | 3 AX confirm attempts → embedded-WDIO fallback types the fixture path and advances the wizard (modal-closed signal = `wizard.overlay` absence; the path input unmounts at step 1 already). 21 rounds, 0 failed, zero focus events, frontmost Finder before/after — owner session untouched |
+| PK-13 | Panel arrival + memory + cancel are verified in-session | **VERIFIED** | Where: values correct per scenario (pack-a / out-dir / pack-b / po-pack) across all 21 rounds; cancels clean (`panel-gone`); app healthy throughout — the full arrival/memory coverage the owner-session lane provides holds in the dedicated session |
