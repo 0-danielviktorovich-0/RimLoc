@@ -189,6 +189,13 @@ class Lane:
         self.pid = 0            # live app pid; 0 until launch
         self.inst = None
         self.focus_events: list[dict] = []
+        # Dedicated-session mode (RIMLOC_LANE_SESSION=1): the lane runs
+        # inside the rimloc-auto VNC login session, where the app being
+        # frontmost is a property of the session, not a focus steal of
+        # the owner's console. Focus samples are recorded for evidence
+        # but never fail the run; background runs (default) keep the
+        # zero-focus gate.
+        self.session_mode = os.environ.get('RIMLOC_LANE_SESSION') == '1'
         self.rounds: list[dict] = []
         self.frontmost_before = pk.frontmost_app()
         self._t0 = time.strftime('%Y-%m-%d %H:%M:%S')
@@ -728,6 +735,7 @@ class Lane:
             'controls_expected_per_scenario': len(CONTROLS),
             'scenarios': list(SCENARIOS),
             'focus_events': self.focus_events,
+            'session_mode': self.session_mode,
             'frontmost_before': self.frontmost_before,
             'frontmost_after': pk.frontmost_app(),
             'rounds': self.rounds,
@@ -764,6 +772,9 @@ def main() -> int:
     lane = Lane(bin_path, frame)
     rep = lane.run()
     print(json.dumps(rep['totals'], ensure_ascii=False))
+    if lane.session_mode:
+        print('session mode: focus samples recorded but not gating '
+              '(dedicated VNC login session)')
     print(f"focus_events: {rep['focus_events']}")
     print(f"report: {lane.root / 'report.json'}")
     # Exit matrix (review #176): only a fully-verified run is green.
@@ -773,7 +784,11 @@ def main() -> int:
     #       panels); the run is NOT a pass
     #   1 — genuine round failures or focus interference (campaign red flag)
     t = rep['totals']
-    if t['failed'] > 0 or rep['focus_events']:
+    # Focus interference fails a BACKGROUND run; in dedicated-session mode
+    # (RIMLOC_LANE_SESSION=1, rimloc-auto VNC login session) the app being
+    # frontmost is the session's property — samples stay in the report as
+    # evidence but do not fail the exit.
+    if t['failed'] > 0 or (rep['focus_events'] and not lane.session_mode):
         return 1
     if t['degraded'] > 0:
         print('DEGRADED ROUNDS PRESENT — see the remedy in report.json: '
