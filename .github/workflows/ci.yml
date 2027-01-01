@@ -120,7 +120,7 @@ jobs:
       # generate_context! (src-tauri) embeds frontend-react/dist since the
       # React-default cutover (tauri.conf.json); the frozen Svelte fallback
       # stays available through tauri.legacy.conf.json and its own job.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
@@ -145,7 +145,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (pinned 2026-09-27)
         with:
           workspaces: gui/tauri-app/src-tauri
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
@@ -199,7 +199,7 @@ jobs:
         working-directory: gui/tauri-app/frontend-v2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (pinned 2026-09-27)
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
@@ -219,7 +219,7 @@ jobs:
         working-directory: gui/tauri-app/frontend-react
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (pinned 2026-09-27)
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
@@ -239,7 +239,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (pinned 2026-09-27)
-      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2 (pinned 2026-09-27)
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2 (pinned 2026-09-27)
 
   schema:
     name: schema drift (generated docs match code)
@@ -276,7 +276,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (pinned 2026-09-27)
         with:
           workspaces: gui/tauri-app/src-tauri
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
@@ -390,7 +390,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (pinned 2026-09-27)
         with:
           workspaces: gui/tauri-app/src-tauri
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
@@ -504,7 +504,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (pinned 2026-09-27)
         with:
           workspaces: gui/tauri-app/src-tauri
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6 (pinned 2026-09-27)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6 (pinned 2026-09-27)
         with:
           node-version: 24
           cache: npm
